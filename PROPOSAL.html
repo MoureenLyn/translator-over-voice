@@ -1,0 +1,372 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Translator Over Voice — Proposal</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: 'Inter', Arial, sans-serif;
+    font-size: 14px;
+    color: #1a1a2e;
+    background: #fff;
+    max-width: 820px;
+    margin: 0 auto;
+    padding: 60px 60px 80px;
+    line-height: 1.7;
+  }
+
+  /* ── cover ── */
+  .cover {
+    text-align: center;
+    padding: 60px 0 50px;
+    border-bottom: 3px solid #1a1a2e;
+    margin-bottom: 48px;
+  }
+  .cover .tag {
+    display: inline-block;
+    background: #1a1a2e;
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    padding: 5px 14px;
+    border-radius: 20px;
+    margin-bottom: 20px;
+  }
+  .cover h1 {
+    font-size: 40px;
+    font-weight: 700;
+    color: #1a1a2e;
+    line-height: 1.2;
+    margin-bottom: 14px;
+  }
+  .cover .subtitle {
+    font-size: 16px;
+    color: #555;
+    margin-bottom: 30px;
+  }
+  .cover .meta {
+    font-size: 12px;
+    color: #999;
+    letter-spacing: 0.5px;
+  }
+
+  /* ── section headings ── */
+  h2 {
+    font-size: 20px;
+    font-weight: 700;
+    color: #1a1a2e;
+    margin: 44px 0 14px;
+    padding-bottom: 8px;
+    border-bottom: 2px solid #e8e8f0;
+  }
+  h3 {
+    font-size: 15px;
+    font-weight: 600;
+    color: #333;
+    margin: 24px 0 8px;
+  }
+
+  p { margin-bottom: 14px; }
+
+  /* ── flow diagram ── */
+  .flow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    margin: 28px 0;
+    flex-wrap: wrap;
+  }
+  .flow-box {
+    background: #1a1a2e;
+    color: #fff;
+    padding: 10px 18px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    text-align: center;
+    min-width: 120px;
+  }
+  .flow-box small {
+    display: block;
+    font-size: 10px;
+    font-weight: 400;
+    color: #aab;
+    margin-top: 3px;
+  }
+  .flow-arrow {
+    color: #1a1a2e;
+    font-size: 22px;
+    padding: 0 8px;
+    font-weight: 300;
+  }
+
+  /* ── tables ── */
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0 24px;
+    font-size: 13px;
+  }
+  th {
+    background: #1a1a2e;
+    color: #fff;
+    padding: 10px 14px;
+    text-align: left;
+    font-weight: 600;
+    font-size: 12px;
+    letter-spacing: 0.3px;
+  }
+  td {
+    padding: 9px 14px;
+    border-bottom: 1px solid #eee;
+    vertical-align: top;
+  }
+  tr:nth-child(even) td { background: #f8f8fc; }
+  td:first-child { font-weight: 500; color: #333; white-space: nowrap; }
+
+  /* ── steps ── */
+  .steps { margin: 16px 0 24px; }
+  .step {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 14px;
+    align-items: flex-start;
+  }
+  .step-num {
+    background: #1a1a2e;
+    color: #fff;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    font-weight: 700;
+    flex-shrink: 0;
+    margin-top: 1px;
+  }
+  .step-text strong { display: block; margin-bottom: 2px; }
+  .step-text { color: #444; font-size: 13.5px; }
+
+  /* ── highlight boxes ── */
+  .highlight {
+    background: #f0f0fa;
+    border-left: 4px solid #1a1a2e;
+    padding: 14px 18px;
+    border-radius: 0 8px 8px 0;
+    margin: 20px 0;
+    font-size: 13.5px;
+    color: #333;
+  }
+
+  /* ── usage boxes ── */
+  .usage-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin: 20px 0; }
+  .usage-box {
+    border: 1.5px solid #e0e0ee;
+    border-radius: 10px;
+    padding: 16px 18px;
+  }
+  .usage-box h4 {
+    font-size: 13px;
+    font-weight: 700;
+    color: #1a1a2e;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .usage-box ol { padding-left: 18px; font-size: 13px; color: #555; }
+  .usage-box li { margin-bottom: 5px; }
+
+  /* ── extensions list ── */
+  ul.ext { padding-left: 20px; }
+  ul.ext li { margin-bottom: 8px; color: #444; font-size: 13.5px; }
+  ul.ext li strong { color: #1a1a2e; }
+
+  /* ── footer ── */
+  .footer {
+    margin-top: 60px;
+    padding-top: 20px;
+    border-top: 1px solid #eee;
+    font-size: 11px;
+    color: #bbb;
+    text-align: center;
+  }
+
+  /* ── print ── */
+  @media print {
+    body { padding: 40px 50px; }
+    h2 { page-break-after: avoid; }
+    .usage-grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Cover -->
+<div class="cover">
+  <div class="tag">Project Proposal</div>
+  <h1>Translator Over Voice</h1>
+  <div class="subtitle">Real-time English subtitles for foreign-language sports broadcasts</div>
+  <div class="meta">Prepared June 2026</div>
+</div>
+
+<!-- Problem -->
+<h2>The Problem</h2>
+<p>
+  Football fans who watch classic or international matches on platforms like
+  <strong>footballia.eu</strong> frequently encounter commentary in languages they do not
+  speak — Spanish, Italian, German, Portuguese, and others. No subtitles are provided,
+  leaving viewers unable to follow the commentary that brings matches to life.
+</p>
+<div class="highlight">
+  There is no easy way for an English-speaking viewer to understand live foreign commentary
+  without fluency in that language or access to a separate translator.
+</div>
+
+<!-- Solution -->
+<h2>The Solution</h2>
+<p>
+  <strong>Translator Over Voice</strong> is a lightweight real-time translator that listens
+  to the broadcast audio, automatically detects the source language, and displays rolling
+  English subtitles — with no manual setup required per match.
+</p>
+
+<!-- Flow diagram -->
+<div class="flow">
+  <div class="flow-box">Audio Source<small>PC / iPad</small></div>
+  <div class="flow-arrow">→</div>
+  <div class="flow-box">Whisper AI<small>Speech-to-text</small></div>
+  <div class="flow-arrow">→</div>
+  <div class="flow-box">LLaMA AI<small>Translation</small></div>
+  <div class="flow-arrow">→</div>
+  <div class="flow-box">Subtitles<small>Overlay / Browser</small></div>
+</div>
+
+<!-- How it works -->
+<h2>How It Works</h2>
+<div class="steps">
+  <div class="step">
+    <div class="step-num">1</div>
+    <div class="step-text"><strong>Audio capture</strong>
+      Silently captures whatever is playing in the browser (PC), or listens via microphone (iPad/iPhone). No interference with the video playback.
+    </div>
+  </div>
+  <div class="step">
+    <div class="step-num">2</div>
+    <div class="step-text"><strong>Smart chunking with Voice Activity Detection</strong>
+      Rather than using a fixed timer, the system flushes a segment the moment the commentator pauses — keeping subtitles aligned with natural speech rhythm.
+    </div>
+  </div>
+  <div class="step">
+    <div class="step-num">3</div>
+    <div class="step-text"><strong>Transcription</strong>
+      OpenAI Whisper (via Groq cloud) converts speech to text, automatically detecting the source language with no configuration needed.
+    </div>
+  </div>
+  <div class="step">
+    <div class="step-num">4</div>
+    <div class="step-text"><strong>Translation</strong>
+      Meta LLaMA 3 translates the transcript to English in under a second. Hallucination filtering removes common false positives from the AI model.
+    </div>
+  </div>
+  <div class="step">
+    <div class="step-num">5</div>
+    <div class="step-text"><strong>Subtitle display</strong>
+      Subtitles appear in a floating overlay on PC (always on top, draggable), or in a browser window on iPad/iPhone — no app installation required on mobile.
+    </div>
+  </div>
+</div>
+
+<!-- Features -->
+<h2>Features</h2>
+<table>
+  <tr><th>Feature</th><th>Detail</th></tr>
+  <tr><td>Language support</td><td>Any language Whisper recognises — Spanish, Italian, German, French, Portuguese, and more</td></tr>
+  <tr><td>Latency</td><td>~3–4 seconds from speech to subtitle</td></tr>
+  <tr><td>Platforms</td><td>Windows PC (Python app), any browser (HTML app), iPad / iPhone</td></tr>
+  <tr><td>Audio source</td><td>System audio loopback (PC, works with earphones) or microphone (mobile)</td></tr>
+  <tr><td>Voice Activity Detection</td><td>Phrase-level detection — subtitles appear at natural sentence boundaries</td></tr>
+  <tr><td>Cost</td><td>Free up to 2 hours/day (Groq free tier); ~$0.006/min beyond that</td></tr>
+  <tr><td>Privacy</td><td>API key stored locally; no audio is retained by the service</td></tr>
+</table>
+
+<!-- Technical stack -->
+<h2>Technical Stack</h2>
+<table>
+  <tr><th>Component</th><th>Technology</th></tr>
+  <tr><td>Speech-to-text</td><td>OpenAI Whisper (whisper-large-v3-turbo) via Groq API</td></tr>
+  <tr><td>Translation</td><td>Meta LLaMA 3.1 8B Instant via Groq API</td></tr>
+  <tr><td>Voice Activity Detection</td><td>Silero VAD (PC) / Web Audio API energy detection (browser)</td></tr>
+  <tr><td>Audio capture — PC</td><td>Windows WASAPI loopback via PyAudioWPatch</td></tr>
+  <tr><td>Audio capture — browser</td><td>getDisplayMedia (tab audio) / getUserMedia (microphone)</td></tr>
+  <tr><td>Desktop UI</td><td>Python + tkinter floating overlay</td></tr>
+  <tr><td>Browser / mobile UI</td><td>Single self-contained HTML file, no installation required</td></tr>
+</table>
+
+<!-- How to use -->
+<h2>How to Use</h2>
+<div class="usage-grid">
+  <div class="usage-box">
+    <h4>🖥 PC — Best Quality</h4>
+    <ol>
+      <li>Run <strong>run_groq.bat</strong></li>
+      <li>Play a match in the browser</li>
+      <li>Subtitle bar appears at the bottom of the screen automatically</li>
+      <li>Works with earphones — no audio leakage</li>
+    </ol>
+  </div>
+  <div class="usage-box">
+    <h4>📱 Browser / iPad</h4>
+    <ol>
+      <li>Open <strong>translator.html</strong> in any browser</li>
+      <li>Enter Groq API key once (saved automatically)</li>
+      <li>Choose Tab Audio (PC) or Mic Audio (iPad)</li>
+      <li>Click <strong>Pop out</strong> to float subtitles over the match</li>
+    </ol>
+  </div>
+</div>
+
+<!-- Cost -->
+<h2>Cost Estimate</h2>
+<table>
+  <tr><th>Usage</th><th>Cost</th></tr>
+  <tr><td>1 match/day (~2 hours)</td><td><strong>Free</strong> (Groq free tier resets daily)</td></tr>
+  <tr><td>Heavy use (10 hours/day)</td><td>~$0.05/day</td></tr>
+  <tr><td>1 month heavy use</td><td>~$1.50</td></tr>
+</table>
+
+<!-- Extensions -->
+<h2>Potential Extensions</h2>
+<ul class="ext">
+  <li><strong>Multilingual subtitles</strong> — output in Chinese, French, or any language by adjusting the translation prompt</li>
+  <li><strong>iOS home screen app</strong> — package the HTML app as a PWA for one-tap launch on iPad/iPhone</li>
+  <li><strong>Other streaming platforms</strong> — works on any website that plays video with audio, not just footballia.eu</li>
+  <li><strong>Live TV / broadcast</strong> — extend to any audio source on the PC, including cable TV via capture card</li>
+  <li><strong>Subtitle history export</strong> — save the full translated commentary as a text file after the match</li>
+  <li><strong>Speaker identification</strong> — detect multiple commentators and label their speech</li>
+</ul>
+
+<!-- Requirements -->
+<h2>Requirements</h2>
+<table>
+  <tr><th>Item</th><th>Detail</th></tr>
+  <tr><td>PC app</td><td>Windows PC, Python 3.8+, internet connection</td></tr>
+  <tr><td>Browser / iPad app</td><td>Any modern browser (Chrome, Safari, Edge), internet connection</td></tr>
+  <tr><td>API account</td><td>Groq (free) — <strong>console.groq.com</strong></td></tr>
+</table>
+
+<div class="footer">
+  Translator Over Voice &nbsp;·&nbsp; Project Proposal &nbsp;·&nbsp; June 2026
+</div>
+
+</body>
+</html>

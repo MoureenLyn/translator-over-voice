@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Live Translator</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #0a0a0a;
+    color: #fff;
+    font-family: Arial, sans-serif;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    padding: 16px;
+  }
+
+  /* ── API key section ── */
+  #setup {
+    background: #1a1a1a;
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 16px;
+  }
+  #setup h2 { font-size: 15px; color: #aaa; margin-bottom: 10px; }
+  #apiKey {
+    width: 100%;
+    padding: 10px;
+    border-radius: 8px;
+    border: 1px solid #333;
+    background: #111;
+    color: #fff;
+    font-size: 14px;
+    font-family: monospace;
+  }
+  #saveKey {
+    margin-top: 8px;
+    padding: 8px 16px;
+    background: #2255cc;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  #keyStatus { font-size: 12px; color: #44cc44; margin-top: 6px; min-height: 16px; }
+
+  /* ── audio source buttons ── */
+  #sourceRow {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .srcBtn {
+    flex: 1;
+    padding: 12px;
+    border-radius: 10px;
+    border: 2px solid #333;
+    background: #1a1a1a;
+    color: #aaa;
+    font-size: 14px;
+    cursor: pointer;
+    text-align: center;
+    transition: all 0.15s;
+  }
+  .srcBtn.active {
+    border-color: #2255cc;
+    background: #0d1a40;
+    color: #fff;
+  }
+  #tabBtn { display: none; } /* shown only on PC */
+
+  /* ── start/stop button ── */
+  #toggleBtn {
+    width: 100%;
+    padding: 16px;
+    border-radius: 12px;
+    border: none;
+    background: #22aa44;
+    color: #fff;
+    font-size: 18px;
+    font-weight: bold;
+    cursor: pointer;
+    margin-bottom: 16px;
+    transition: background 0.2s;
+  }
+  #toggleBtn.running { background: #cc3322; }
+  #toggleBtn:disabled { background: #333; color: #666; cursor: default; }
+
+  /* ── status bar ── */
+  #status {
+    font-size: 12px;
+    color: #555;
+    margin-bottom: 12px;
+    min-height: 16px;
+  }
+  #status.processing { color: #44aaff; }
+  #status.error      { color: #ff4444; }
+
+  /* ── subtitle display ── */
+  #subtitleBox {
+    flex: 1;
+    background: #111;
+    border-radius: 12px;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    overflow-y: auto;
+    min-height: 200px;
+  }
+  .line {
+    font-size: 18px;
+    line-height: 1.5;
+    color: #fff;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: #1a1a1a;
+    animation: fadeIn 0.3s ease;
+  }
+  .line.latest { border-left: 3px solid #2255cc; color: #fff; }
+  .line.old    { color: #666; font-size: 15px; }
+
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; } }
+
+  /* ── note ── */
+  #note {
+    margin-top: 12px;
+    font-size: 12px;
+    color: #444;
+    text-align: center;
+  }
+
+  /* ── pop-out button ── */
+  #popoutBtn {
+    margin-top: 10px;
+    width: 100%;
+    padding: 12px;
+    border-radius: 10px;
+    border: 1px solid #333;
+    background: #1a1a1a;
+    color: #aaa;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  #popoutBtn:hover { background: #222; color: #fff; }
+</style>
+</head>
+<body>
+
+<!-- API Key -->
+<div id="setup">
+  <h2>Groq API Key</h2>
+  <input id="apiKey" type="password" placeholder="gsk_..." autocomplete="off">
+  <br>
+  <button id="saveKey" onclick="saveKey()">Save Key</button>
+  <div id="keyStatus"></div>
+</div>
+
+<!-- Audio source selector -->
+<div id="sourceRow">
+  <button id="tabBtn"  class="srcBtn" onclick="setSource('tab')">🖥 Tab Audio<br><small>PC — browser tab</small></button>
+  <button id="micBtn"  class="srcBtn active" onclick="setSource('mic')">🎙 Microphone<br><small>iPad / PC mic</small></button>
+</div>
+
+<!-- Start / Stop -->
+<button id="toggleBtn" onclick="toggle()" disabled>Start</button>
+
+<!-- Status -->
+<div id="status">Enter your Groq API key to begin.</div>
+
+<!-- Subtitles -->
+<div id="subtitleBox">
+  <div class="line old" style="color:#444">Subtitles will appear here...</div>
+</div>
+
+<div id="note">PC: use Tab Audio for clean sound · iPad: point mic toward speaker</div>
+<button id="popoutBtn" onclick="openPopout()">⧉ Pop out subtitle window</button>
+
+<script>
+// ── constants ──────────────────────────────────────────────────────────────
+const GROQ          = 'https://api.groq.com/openai/v1';
+const TRANSCRIBE_M  = 'whisper-large-v3-turbo';
+const TRANSLATE_M   = 'llama-3.1-8b-instant';
+const CHUNK_MS      = 3000;
+const MAX_LINES     = 6;
+
+const HALLUCINATIONS = new Set([
+  'thank you', 'thanks', 'thanks for watching', 'bye',
+  'see you next time', 'you', 'please subscribe',
+  'thank you!', 'thanks!', 'bye!',
+]);
+
+// Phrases LLaMA returns when given empty/garbage input
+const LLAMA_REFUSE = [
+  'no text to translate', 'please provide', 'there is no text',
+  'no content to translate', 'nothing to translate',
+];
+
+// ── constants ──────────────────────────────────────────────────────────────
+const ENERGY_THRESHOLD = 8;    // below this = silence
+const SILENCE_MS       = 400;  // 400ms silence → flush (same as Python VAD)
+const MAX_SEGMENT_MS   = 5000; // force-flush after 5s (same as Python max)
+const ENERGY_CHECK_MS  = 80;   // how often to sample audio energy
+
+// ── state ──────────────────────────────────────────────────────────────────
+let apiKey      = '';
+let source      = 'mic';
+let recorder    = null;
+let stream      = null;
+let running     = false;
+let chunks      = [];
+let popoutWin   = null;
+let analyser    = null;
+let energyTimer = null;
+let silenceStart  = null;
+let speechStart   = null;
+let hasSpeech     = false;
+const channel   = new BroadcastChannel('live_translator');
+
+// ── init ───────────────────────────────────────────────────────────────────
+window.addEventListener('load', () => {
+  // Show Tab Audio button only on desktop browsers that support getDisplayMedia
+  if (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) {
+    document.getElementById('tabBtn').style.display = 'block';
+  }
+  // Restore saved key
+  const saved = localStorage.getItem('groq_key');
+  if (saved) {
+    apiKey = saved;
+    document.getElementById('apiKey').value = saved;
+    document.getElementById('keyStatus').textContent = '✓ Key loaded';
+    document.getElementById('toggleBtn').disabled = false;
+    setStatus('Ready. Choose audio source and tap Start.');
+  }
+});
+
+// ── API key ────────────────────────────────────────────────────────────────
+function saveKey() {
+  const val = document.getElementById('apiKey').value.trim();
+  if (!val.startsWith('gsk_')) {
+    document.getElementById('keyStatus').textContent = '✕ Key should start with gsk_';
+    return;
+  }
+  apiKey = val;
+  localStorage.setItem('groq_key', val);
+  document.getElementById('keyStatus').textContent = '✓ Key saved';
+  document.getElementById('toggleBtn').disabled = false;
+  setStatus('Ready. Choose audio source and tap Start.');
+}
+
+// ── source selector ────────────────────────────────────────────────────────
+function setSource(s) {
+  source = s;
+  document.querySelectorAll('.srcBtn').forEach(b => b.classList.remove('active'));
+  document.getElementById(s === 'tab' ? 'tabBtn' : 'micBtn').classList.add('active');
+}
+
+// ── start / stop ───────────────────────────────────────────────────────────
+async function toggle() {
+  if (running) { stop(); return; }
+  await start();
+}
+
+async function start() {
+  try {
+    if (source === 'tab') {
+      // Capture browser tab audio (PC)
+      stream = await navigator.mediaDevices.getDisplayMedia({
+        video: true,   // required by most browsers; we stop video tracks immediately
+        audio: { echoCancellation: false, noiseSuppression: false },
+      });
+      stream.getVideoTracks().forEach(t => t.stop());
+    } else {
+      // Capture microphone (iPad / PC)
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: false, noiseSuppression: false },
+      });
+    }
+  } catch (e) {
+    setStatus('Permission denied or cancelled.', 'error');
+    return;
+  }
+
+  // Energy analyser — drives the VAD logic
+  const audioCtx = new AudioContext();
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 256;
+  audioCtx.createMediaStreamSource(stream).connect(analyser);
+
+  // Pick a supported MIME type
+  const mime = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', '']
+    .find(m => !m || MediaRecorder.isTypeSupported(m)) || '';
+
+  recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : {});
+  chunks   = [];
+
+  recorder.ondataavailable = e => { if (e.data.size > 0) chunks.push(e.data); };
+  recorder.onstop = processChunks;
+
+  running = true;
+  document.getElementById('toggleBtn').textContent = 'Stop';
+  document.getElementById('toggleBtn').classList.add('running');
+  setStatus('● Listening…');
+
+  recordCycle();
+  startEnergyMonitor();
+}
+
+function recordCycle() {
+  if (!running) return;
+  chunks = [];
+  recorder.start(100);  // ondataavailable every 100ms so chunks are fresh
+}
+
+function stop() {
+  running = false;
+  stopEnergyMonitor();
+  if (recorder && recorder.state !== 'inactive') recorder.stop();
+  if (stream) stream.getTracks().forEach(t => t.stop());
+  stream   = null;
+  recorder = null;
+  analyser = null;
+  document.getElementById('toggleBtn').textContent = 'Start';
+  document.getElementById('toggleBtn').classList.remove('running');
+  setStatus('Stopped.');
+}
+
+// ── energy-based VAD (replaces fixed timer) ────────────────────────────────
+function startEnergyMonitor() {
+  silenceStart = null;
+  speechStart  = null;
+  hasSpeech    = false;
+
+  energyTimer = setInterval(() => {
+    if (!running || !analyser) return;
+
+    const buf = new Uint8Array(analyser.frequencyBinCount);
+    analyser.getByteFrequencyData(buf);
+    const energy = buf.reduce((a, b) => a + b, 0) / buf.length;
+    const now    = Date.now();
+
+    if (energy >= ENERGY_THRESHOLD) {
+      // Speech detected
+      if (!speechStart) speechStart = now;
+      silenceStart = null;
+      hasSpeech    = true;
+    } else {
+      // Silence
+      if (!silenceStart) silenceStart = now;
+    }
+
+    const silenceDuration = silenceStart ? (now - silenceStart) : 0;
+    const speechDuration  = speechStart  ? (now - speechStart)  : 0;
+
+    // Flush on pause after speech, or on max segment length
+    if (hasSpeech && (silenceDuration >= SILENCE_MS || speechDuration >= MAX_SEGMENT_MS)) {
+      triggerFlush();
+    }
+  }, ENERGY_CHECK_MS);
+}
+
+function stopEnergyMonitor() {
+  if (energyTimer) { clearInterval(energyTimer); energyTimer = null; }
+}
+
+function triggerFlush() {
+  if (!recorder || recorder.state !== 'recording') return;
+  hasSpeech    = false;
+  speechStart  = null;
+  silenceStart = null;
+  recorder.stop();  // → onstop → processChunks → recordCycle
+}
+
+// ── process audio chunk ────────────────────────────────────────────────────
+async function processChunks() {
+  if (!running) return;
+
+  const blob = new Blob(chunks, { type: recorder ? recorder.mimeType : 'audio/webm' });
+  if (blob.size < 1000) { recordCycle(); return; }
+
+  setStatus('◌ Translating…', 'processing');
+
+  try {
+    // Step 1: transcribe
+    const fd = new FormData();
+    fd.append('file', blob, 'audio.webm');
+    fd.append('model', TRANSCRIBE_M);
+    fd.append('response_format', 'text');
+
+    const tRes = await fetch(`${GROQ}/audio/transcriptions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}` },
+      body: fd,
+    });
+    if (!tRes.ok) throw new Error(`Transcription error ${tRes.status}`);
+    const transcript = (await tRes.text()).trim();
+
+    // Require at least 3 real words — same guard as Python app
+    const wordCount = (transcript.match(/\b[a-zA-ZÀ-ÿ]{3,}\b/g) || []).length;
+    if (!transcript || wordCount < 3 || isHallucination(transcript)) {
+      setStatus('● Listening…');
+      recordCycle();
+      return;
+    }
+
+    // Step 2: translate
+    const lRes = await fetch(`${GROQ}/chat/completions`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model: TRANSLATE_M,
+        messages: [
+          { role: 'system', content: 'You are a translator. Always output English only. If the input is already English, output it unchanged. If it is any other language, translate it to English. Output only the translated text, no explanations, no extra words.' },
+          { role: 'user', content: transcript },
+        ],
+        temperature: 0.1,
+      }),
+    });
+    if (!lRes.ok) throw new Error(`Translation error ${lRes.status}`);
+    const lData   = await lRes.json();
+    const translated = lData.choices[0].message.content.trim();
+
+    const tLower = translated.toLowerCase();
+    const isRefuse = LLAMA_REFUSE.some(p => tLower.includes(p));
+
+    // Re-translate if result is still mostly non-English characters
+    const nonAscii = [...translated].filter(c => c.charCodeAt(0) > 127).length;
+    const nonAsciiRatio = nonAscii / Math.max(translated.length, 1);
+    let final = translated;
+    if (nonAsciiRatio > 0.2) {
+      const r2 = await fetch(`${GROQ}/chat/completions`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: TRANSLATE_M,
+          messages: [
+            { role: 'system', content: 'Translate to English. Output only the translation, nothing else.' },
+            { role: 'user', content: translated },
+          ],
+          temperature: 0.1,
+        }),
+      });
+      if (r2.ok) {
+        const d2 = await r2.json();
+        final = d2.choices[0].message.content.trim();
+      }
+    }
+
+    if (!isHallucination(final) && !isRefuse) {
+      addSubtitle(final);
+    }
+  } catch (e) {
+    setStatus(`Error: ${e.message}`, 'error');
+  }
+
+  setStatus('● Listening…');
+  recordCycle();
+}
+
+// ── helpers ────────────────────────────────────────────────────────────────
+function isHallucination(text) {
+  const cleaned = text.replace(/[^a-zA-Z\s]/g, '').trim().toLowerCase().replace(/\s+/g, ' ');
+  return HALLUCINATIONS.has(cleaned);
+}
+
+function addSubtitle(text) {
+  const box = document.getElementById('subtitleBox');
+
+  // Remove placeholder
+  box.querySelectorAll('.line').forEach(el => {
+    if (el.textContent.includes('Subtitles will appear')) el.remove();
+  });
+
+  // Demote previous latest
+  box.querySelectorAll('.line.latest').forEach(el => {
+    el.classList.remove('latest');
+    el.classList.add('old');
+  });
+
+  const div = document.createElement('div');
+  div.className = 'line latest';
+  div.textContent = text;
+  box.appendChild(div);
+
+  // Keep only MAX_LINES
+  const lines = box.querySelectorAll('.line');
+  if (lines.length > MAX_LINES) lines[0].remove();
+
+  box.scrollTop = box.scrollHeight;
+
+  // Send to pop-out window if open
+  channel.postMessage(text);
+}
+
+function setStatus(msg, type = '') {
+  const el = document.getElementById('status');
+  el.textContent = msg;
+  el.className = type;
+}
+
+// ── pop-out window ─────────────────────────────────────────────────────────
+function openPopout() {
+  const sw = window.screen.width;
+  const sh = window.screen.height;
+  const pw = 900, ph = 130;
+  const px = Math.floor((sw - pw) / 2);
+  const py = sh - ph - 60;
+
+  popoutWin = window.open('', 'translator_popout',
+    `width=${pw},height=${ph},left=${px},top=${py},` +
+    `toolbar=no,menubar=no,scrollbars=no,resizable=yes,alwaysRaised=yes`);
+
+  popoutWin.document.write(`<!DOCTYPE html>
+<html><head><meta charset="UTF-8">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body {
+    background: #0a0a0a;
+    color: #fff;
+    font-family: Arial, sans-serif;
+    font-size: 18px;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    padding: 12px 20px;
+    text-align: center;
+    line-height: 1.45;
+  }
+  #sub { width: 100%; }
+  #hint { font-size: 11px; font-weight: normal; color: #333;
+          position: fixed; top: 4px; right: 8px; }
+</style>
+</head><body>
+  <div id="hint">drag to move</div>
+  <div id="sub">Waiting for translation…</div>
+  <script>
+    const bc = new BroadcastChannel('live_translator');
+    bc.onmessage = e => { document.getElementById('sub').textContent = e.data; };
+  <\/script>
+</body></html>`);
+  popoutWin.document.close();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+openai-whisper
+PyAudioWPatch
+numpy
+scipy
+groq
+silero-vad
